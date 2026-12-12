@@ -89,7 +89,57 @@ function savePreparer(){data.preparerName=$('preparerNameInput').value.trim();da
 $('logoInput').addEventListener('change',e=>{let f=e.target.files[0];if(!f)return;if(f.size>1500000){alert('Sila pilih logo bersaiz kurang 1.5 MB.');return}let r=new FileReader();r.onload=()=>{data.logo=r.result;persist();$('schoolLogo').src=data.logo};r.readAsDataURL(f)});
 function backupObject(){return {app:'Kalendar Planner Sekolah',version:2,exportedAt:new Date().toISOString(),...data}}
 function downloadBackup(){let blob=new Blob([JSON.stringify(backupObject(),null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='sandaran-kalendar-planner-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function importBackup(ev){let f=ev.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.events))throw Error();if(!confirm('Import akan menggantikan data semasa pada peranti ini. Teruskan?'))return;data={school:x.school||data.school||'SEKOLAH BAHARU',logo:x.logo||'',preparerName:x.preparerName||'',preparerPosition:x.preparerPosition||'',events:x.events};persist();location.reload()}catch{alert('Fail sandaran tidak sah.')}};r.readAsText(f)}
+async function importBackup(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+
+  try {
+    if (!currentUser || !cloudReady) {
+      throw new Error('Sila log masuk dahulu.');
+    }
+
+    const x = JSON.parse(await file.text());
+    if (!Array.isArray(x.events)) {
+      throw new Error('Fail sandaran tidak sah.');
+    }
+
+    if ((x.school || '').trim().toUpperCase() !==
+        data.school.trim().toUpperCase()) {
+      throw new Error('Nama sekolah tidak sepadan.');
+    }
+
+    if (!confirm(
+      'Salin rekod yang belum wujud ke Firebase? Rekod sedia ada tidak akan dipadam.'
+    )) return;
+
+    const uid = currentUser.uid;
+    const col = db.collection('schools').doc(uid).collection('events');
+    const existing = await col.get();
+    const ids = new Set(existing.docs.map(d => d.id));
+
+    let added = 0;
+    for (const e of x.events) {
+      if (!e.id || !e.name || !e.date) continue;
+      if (ids.has(String(e.id))) continue;
+
+      await col.doc(String(e.id)).set(e);
+      ids.add(String(e.id));
+      added++;
+    }
+
+    await loadFromCloud(currentUser);
+    init();
+
+    alert(
+      'Import selesai. ' + added +
+      ' rekod baharu disimpan dalam Firebase.'
+    );
+  } catch (error) {
+    alert('Import gagal: ' + error.message);
+  } finally {
+    ev.target.value = '';
+  }
+}
 function enableNotifications(){if(!('Notification'in window)){$('notifyStatus').textContent='Pelayar ini tidak menyokong notifikasi.';return}Notification.requestPermission().then(p=>{$('notifyStatus').textContent=p==='granted'?'Peringatan dibenarkan. Buka aplikasi untuk semakan aktiviti akan datang.':'Kebenaran notifikasi tidak diberikan.';if(p==='granted')checkReminders()})}
 function checkReminders(){if(!('Notification'in window)||Notification.permission!=='granted')return;let now=new Date(),today=iso(now.getFullYear(),now.getMonth(),now.getDate()),key='kps_notified_'+today,done=JSON.parse(sessionStorage.getItem(key)||'[]');data.events.filter(e=>e.date===today&&e.time).forEach(e=>{let [h,m]=e.time.split(':').map(Number),mins=h*60+m,nowM=now.getHours()*60+now.getMinutes();if(nowM>=mins-15&&nowM<=mins+2&&!done.includes(e.id)){new Notification('Peringatan aktiviti sekolah',{body:`${e.name} • ${e.time}`});done.push(e.id)}});sessionStorage.setItem(key,JSON.stringify(done))}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
