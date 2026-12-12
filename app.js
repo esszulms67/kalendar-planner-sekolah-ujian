@@ -17,8 +17,27 @@ async function loadFromCloud(user){
    await ref.set(profile);
    data={school:schoolName,logo:'',preparerName:'',preparerPosition:'',events:[]};
  }else{
-   const p=snap.data(),eventsSnap=await ref.collection('events').get();
-   data={school:p.school||'SEKOLAH',logo:p.logo||'',preparerName:p.preparerName||'',preparerPosition:p.preparerPosition||'',events:eventsSnap.docs.map(d=>d.data())};
+   const p=snap.data(),eventsRef=ref.collection('events');
+   let eventsSnap=await eventsRef.get();
+   // Pembetulan khusus akaun Warisan: arkibkan rekod yang mungkin tersalin
+   // daripada akaun SKBJ sebelum memulakan kalendar Warisan yang kosong.
+   const isWarisanAccount=(user.email||'').toLowerCase()==='gbzul.skpn@gmail.com';
+   const looksLikeSKBJ=(p.school||'').toUpperCase().includes('BUKIT JEROK');
+   if(isWarisanAccount && looksLikeSKBJ){
+     const docs=eventsSnap.docs;
+     for(let i=0;i<docs.length;i+=200){
+       const batch=db.batch();
+       docs.slice(i,i+200).forEach(d=>{
+         batch.set(ref.collection('migration_backup_events').doc(d.id),{...d.data(),originalEventId:d.id,archivedAt:firebase.firestore.FieldValue.serverTimestamp()});
+         batch.delete(d.ref);
+       });
+       await batch.commit();
+     }
+     await ref.set({school:'SEKOLAH KEBANGSAAN WARISAN',updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+     data={school:'SEKOLAH KEBANGSAAN WARISAN',logo:'',preparerName:'',preparerPosition:'',events:[]};
+   }else{
+     data={school:p.school||'SEKOLAH',logo:p.logo||'',preparerName:p.preparerName||'',preparerPosition:p.preparerPosition||'',events:eventsSnap.docs.map(d=>d.data())};
+   }
  }
  localStorage.setItem(cacheKey(user.uid),JSON.stringify(data));
  pendingRegistrationSchool='';
@@ -67,7 +86,7 @@ function printAnnualCalendar(){let y=Number($('reportYear').value)||current.getF
 
 function saveSchool(){data.school=$('schoolNameInput').value.trim()||'SEKOLAH BAHARU';persist();$('schoolLabel').textContent=data.school;renderReport();alert('Identiti sekolah disimpan.')}
 function savePreparer(){data.preparerName=$('preparerNameInput').value.trim();data.preparerPosition=$('preparerPositionInput').value.trim();persist();renderReport();alert('Maklumat penyedia laporan berjaya disimpan. Maklumat ini akan dipaparkan pada laporan rasmi.')}
-$('logoInput').addEventListener('change',e=>{let f=e.target.files[0];if(!f)return;if(f.size>1500000){alert('Sila pilih logo bersaiz kurang 1.5 MB.');return}let r=new FileReader();r.onload=()=>{data.logo=r.result;persist();$('schoolLogo').src=data.logo;$('schoolLogo').style.display='block'};r.readAsDataURL(f)});
+$('logoInput').addEventListener('change',e=>{let f=e.target.files[0];if(!f)return;if(f.size>1500000){alert('Sila pilih logo bersaiz kurang 1.5 MB.');return}let r=new FileReader();r.onload=()=>{data.logo=r.result;persist();$('schoolLogo').src=data.logo};r.readAsDataURL(f)});
 function backupObject(){return {app:'Kalendar Planner Sekolah',version:2,exportedAt:new Date().toISOString(),...data}}
 function downloadBackup(){let blob=new Blob([JSON.stringify(backupObject(),null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='sandaran-kalendar-planner-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function importBackup(ev){let f=ev.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x.events))throw Error();if(!confirm('Import akan menggantikan data semasa pada peranti ini. Teruskan?'))return;data={school:x.school||data.school||'SEKOLAH BAHARU',logo:x.logo||'',preparerName:x.preparerName||'',preparerPosition:x.preparerPosition||'',events:x.events};persist();location.reload()}catch{alert('Fail sandaran tidak sah.')}};r.readAsText(f)}
