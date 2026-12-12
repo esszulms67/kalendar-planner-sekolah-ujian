@@ -1,0 +1,10 @@
+KALENDAR PLANNER SEKOLAH - VERSI UJIAN FIREBASE
+
+1. Muat naik semua fail dalam folder ini ke GitHub Pages (gantikan index.html dan app.js hanya selepas sandaran).
+2. Pastikan Firebase Authentication > Sign-in method > Email/Password diaktifkan.
+3. Pastikan Firestore Rules sepadan dengan rules yang telah disediakan sebelum ini.
+4. Buka laman, daftar akaun SKBJ dahulu menggunakan e-mel dan kata laluan pentadbir.
+5. Jika pelayar mengesan rekod lama pada peranti, pilih OK hanya untuk akaun SKBJ bagi memindahkan rekod itu. Untuk akaun sekolah lain, pilih Batal.
+6. Uji tambah/edit/padam aktiviti dan buka laman pada pelayar lain untuk pastikan data disegerakkan.
+
+PENTING: Ini versi ujian awal. Jangan padam sandaran asal. Logo disimpan sebagai data dalam dokumen sekolah; saiz logo perlu kecil.
